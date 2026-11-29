@@ -68,6 +68,17 @@ global.fetch = vi.fn(() =>
   }),
 ) as unknown as typeof fetch
 
+function clickTestId(id: string): void {
+  const el = document.body.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
+  expect(el).not.toBeNull()
+  el!.click()
+}
+
+async function openTransferSubmenu(): Promise<void> {
+  clickTestId('more-import-export')
+  await nextTick()
+}
+
 describe('ControlPanel feedback entry point', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -147,7 +158,7 @@ describe('ControlPanel feedback entry point', () => {
 
     expect(bodyText()).not.toContain('Give Feedback')
     // The rest of the popover still renders.
-    expect(bodyText()).toContain('Import Spells, Feats & Subclasses')
+    expect(bodyText()).toContain('Import & Export')
   })
 
   it('hides the Give Feedback menu item while availability is unknown', async () => {
@@ -179,6 +190,30 @@ describe('ControlPanel feedback entry point', () => {
     useOnboardingTour().skip()
     wrapper.unmount()
   })
+
+  it('groups export and import actions in a submenu', async () => {
+    mountWithCharacter()
+    await openMorePopover()
+
+    expect(bodyText()).toContain('Import & Export')
+    expect(bodyText()).not.toContain('Import Spells, Feats & Subclasses')
+
+    await openTransferSubmenu()
+
+    expect(bodyText()).toContain('Export JSON')
+    expect(bodyText()).toContain('Import Spells, Feats & Subclasses')
+    expect(bodyText()).toContain('Import Character')
+    expect(bodyText()).not.toContain('Reopen creation guide')
+  })
+
+  it('renders Print Sheet as the last menu item', async () => {
+    mountWithCharacter()
+    await openMorePopover()
+
+    const items = Array.from(document.body.querySelectorAll('[role="menuitem"]'))
+    expect(items.length).toBeGreaterThan(0)
+    expect(items[items.length - 1]?.textContent).toContain('Print Sheet')
+  })
 })
 
 describe('ControlPanel without a character', () => {
@@ -203,9 +238,15 @@ describe('ControlPanel without a character', () => {
     await nextTick()
 
     const text = document.body.textContent ?? ''
-    expect(text).toContain('Import Spells, Feats & Subclasses')
-    expect(text).toContain('Import Character')
-    expect(text).not.toContain('Export JSON')
-    expect(text).not.toContain('Print Sheet')
+    expect(text).toContain('Import & Export')
+    expect(text).not.toContain('Import Spells, Feats & Subclasses')
+
+    await openTransferSubmenu()
+
+    const transferText = document.body.textContent ?? ''
+    expect(transferText).toContain('Import Spells, Feats & Subclasses')
+    expect(transferText).toContain('Import Character')
+    expect(transferText).not.toContain('Export JSON')
+    expect(transferText).not.toContain('Print Sheet')
   })
 })
