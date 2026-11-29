@@ -6,6 +6,8 @@ import ControlPanel from '../src/components/ControlPanel.vue'
 import { useCharacterStore } from '../src/stores/character'
 import { useFeedbackStore } from '../src/stores/feedbackStore'
 import { useOnboardingTour } from '../src/composables/useOnboardingTour'
+import { useAuthStore } from '../src/stores/authStore'
+import { useGuildStore } from '../src/stores/guildStore'
 
 vi.mock('../src/infra/supabaseClient', () => ({
   createSupabaseClient: vi.fn(() => ({
@@ -77,6 +79,12 @@ function clickTestId(id: string): void {
 async function openTransferSubmenu(): Promise<void> {
   clickTestId('more-import-export')
   await nextTick()
+}
+
+function menuItemTexts(): string[] {
+  return Array.from(document.body.querySelectorAll('[role="menuitem"]')).map(
+    (el) => el.textContent?.trim() ?? '',
+  )
 }
 
 describe('ControlPanel feedback entry point', () => {
@@ -204,6 +212,10 @@ describe('ControlPanel feedback entry point', () => {
     expect(bodyText()).toContain('Import Spells, Feats & Subclasses')
     expect(bodyText()).toContain('Import Character')
     expect(bodyText()).not.toContain('Reopen creation guide')
+
+    const text = bodyText()
+    expect(text.indexOf('Import Character')).toBeLessThan(text.indexOf('Import Spells'))
+    expect(text.indexOf('Import Spells')).toBeLessThan(text.indexOf('Export JSON'))
   })
 
   it('renders Print Sheet as the last menu item', async () => {
@@ -213,6 +225,37 @@ describe('ControlPanel feedback entry point', () => {
     const items = Array.from(document.body.querySelectorAll('[role="menuitem"]'))
     expect(items.length).toBeGreaterThan(0)
     expect(items[items.length - 1]?.textContent).toContain('Print Sheet')
+  })
+
+  it('renders Share Online immediately above Print Sheet', async () => {
+    mountWithCharacter()
+    await openMorePopover()
+
+    const texts = menuItemTexts()
+    const share = texts.findIndex((text) => text.includes('Share Online'))
+    const print = texts.findIndex((text) => text.includes('Print Sheet'))
+    expect(share).toBeGreaterThan(-1)
+    expect(print).toBe(share + 1)
+  })
+
+  it('renders progression mode directly under Manage Server Homebrew', async () => {
+    useAuthStore().status = 'authenticated'
+    useGuildStore().$patch({
+      guilds: [
+        { id: 'guild-admin', name: 'Admin Guild', icon: null, owner: false, permissions: '8', features: [] },
+      ],
+      activeGuildId: 'guild-admin',
+      isLoading: false,
+    })
+
+    mountWithCharacter()
+    await openMorePopover()
+
+    const texts = menuItemTexts()
+    const admin = texts.findIndex((text) => text.includes('Manage Server Homebrew'))
+    const progression = texts.findIndex((text) => text.includes('Use character levels'))
+    expect(admin).toBeGreaterThan(-1)
+    expect(progression).toBe(admin + 1)
   })
 })
 

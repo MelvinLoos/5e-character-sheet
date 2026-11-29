@@ -277,4 +277,29 @@ describe('MoreActionsMenu submenu', () => {
       expect(text.indexOf('Print Sheet')).toBeGreaterThan(text.indexOf(before))
     }
   })
+
+  it('puts Share Online immediately above Print Sheet', () => {
+    useCharacterStore().currentCharacterData = createBlankCharacter()
+    mount(MoreActionsMenu, { props: { modelValue: true }, attachTo: document.body })
+
+    const order = Array.from(document.body.querySelectorAll('button')).map(
+      (button) => button.dataset.testid,
+    )
+    expect(order.indexOf('more-share')).toBeGreaterThan(-1)
+    expect(order.indexOf('more-print')).toBe(order.indexOf('more-share') + 1)
+  })
+
+  it('orders transfer actions with Import Character first and Export JSON last', async () => {
+    useCharacterStore().currentCharacterData = createBlankCharacter()
+    mount(MoreActionsMenu, { props: { modelValue: true }, attachTo: document.body })
+
+    clickTestId('more-import-export')
+    await flushPromises()
+
+    const panel = document.body.querySelector('[data-testid="more-transfer-panel"]')
+    const text = panel?.textContent ?? ''
+    expect(text.indexOf('Import Character')).toBeGreaterThan(-1)
+    expect(text.indexOf('Import Character')).toBeLessThan(text.indexOf('Import Spells'))
+    expect(text.indexOf('Import Spells')).toBeLessThan(text.indexOf('Export JSON'))
+  })
 })
