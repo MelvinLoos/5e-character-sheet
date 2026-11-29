@@ -355,6 +355,18 @@ function confirmShare() {
                 </button>
               </div>
 
+              <template v-if="store.currentCharacterData">
+              <button
+                @click="toggleProgressionMode"
+                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
+                title="Progression mode"
+                role="menuitem"
+              >
+                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">trending_up</span>
+                {{ usesLevels(store.currentCharacterData) ? 'Use Renown Tiers' : 'Use character levels' }}
+              </button>
+              </template>
+
               <button
                 v-if="feedbackStore.isFeedbackAvailable"
                 @click="emit('showFeedback'); closeMorePopover()"
@@ -377,17 +389,6 @@ function confirmShare() {
                   store.sourceCharacterId ? 'content_copy' : 'save'
                 }}</span>
                 {{ store.sourceCharacterId ? 'Save Local Copy' : 'Save to Library' }}
-              </button>
-
-              <button
-                @click="handleMoreAction(confirmShare)"
-                :disabled="!store.isSupabaseReady"
-                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out disabled:opacity-50 disabled:cursor-not-allowed select-none w-full text-left"
-                title="Share Online"
-                role="menuitem"
-              >
-                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">share</span>
-                Share Online
               </button>
 
               </template>
@@ -429,17 +430,19 @@ function confirmShare() {
                 Restart Tour
               </button>
 
+              <div class="h-px bg-outline-variant/30 my-1"></div>
+
               <button
-                @click="toggleProgressionMode"
-                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
-                title="Progression mode"
+                data-testid="more-share"
+                @click="handleMoreAction(confirmShare)"
+                :disabled="!store.isSupabaseReady"
+                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out disabled:opacity-50 disabled:cursor-not-allowed select-none w-full text-left"
+                title="Share Online"
                 role="menuitem"
               >
-                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">trending_up</span>
-                {{ usesLevels(store.currentCharacterData) ? 'Use Renown Tiers' : 'Use character levels' }}
+                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">share</span>
+                Share Online
               </button>
-
-              <div class="h-px bg-outline-variant/30 my-1"></div>
 
               <button
                 data-testid="more-print"
@@ -474,14 +477,13 @@ function confirmShare() {
                   </button>
 
                   <button
-                    v-if="store.currentCharacterData"
-                    @click="handleMoreAction(() => store.exportCharacter())"
+                    @click="emit('showCharacterImport'); closeMorePopover()"
                     class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
-                    title="Export JSON"
+                    title="Import Character"
                     role="menuitem"
                   >
-                    <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">download</span>
-                    Export JSON
+                    <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">person_add</span>
+                    Import Character
                   </button>
 
                   <button
@@ -495,13 +497,14 @@ function confirmShare() {
                   </button>
 
                   <button
-                    @click="emit('showCharacterImport'); closeMorePopover()"
+                    v-if="store.currentCharacterData"
+                    @click="handleMoreAction(() => store.exportCharacter())"
                     class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
-                    title="Import Character"
+                    title="Export JSON"
                     role="menuitem"
                   >
-                    <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">person_add</span>
-                    Import Character
+                    <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">download</span>
+                    Export JSON
                   </button>
                 </div>
               </template>
