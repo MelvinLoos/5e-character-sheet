@@ -64,9 +64,27 @@ const feedbackStore = useFeedbackStore()
 const showGuildManagement = ref(false)
 const menuRef = ref<HTMLDivElement | null>(null)
 const firstItemRef = ref<HTMLButtonElement | null>(null)
+const transferTriggerRef = ref<HTMLButtonElement | null>(null)
+const transferPanelRef = ref<HTMLDivElement | null>(null)
+const view = ref<'main' | 'transfer'>('main')
+const transferOpen = computed(() => view.value === 'transfer')
 
 function close() {
   emit('update:modelValue', false)
+}
+
+function openTransfer() {
+  view.value = 'transfer'
+  void nextTick().then(() => {
+    transferPanelRef.value?.querySelector('button')?.focus()
+  })
+}
+
+function closeTransfer() {
+  view.value = 'main'
+  void nextTick().then(() => {
+    transferTriggerRef.value?.focus()
+  })
 }
 
 function openImport() {
@@ -115,7 +133,8 @@ function handleBackdropClick(event: MouseEvent) {
 
 function handleKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
-    close()
+    if (view.value === 'transfer') closeTransfer()
+    else close()
     return
   }
 
@@ -146,6 +165,7 @@ watch(
   () => props.modelValue,
   async (isOpen) => {
     if (isOpen) {
+      view.value = 'main'
       await nextTick()
       firstItemRef.value?.focus()
     }
@@ -177,8 +197,11 @@ watch(
             >
               <div class="w-12 h-1 bg-outline-variant rounded-full mx-auto mb-4"></div>
 
-              <h3 class="font-headline-md text-tertiary mb-4 px-2">More Actions</h3>
+              <h3 class="font-headline-md text-tertiary mb-4 px-2">
+                {{ view === 'transfer' ? 'Import & Export' : 'More Actions' }}
+              </h3>
 
+              <template v-if="view === 'main'">
               <!-- Sections that don't fit on the tab bar -->
               <nav v-if="store.currentCharacterData" aria-label="More sections" class="grid grid-cols-2 gap-3 px-2 mb-4">
                 <router-link
@@ -238,40 +261,12 @@ watch(
               <div class="grid grid-cols-2 gap-3">
                 <template v-if="store.currentCharacterData">
                 <button
-                                    @click="saveToLibrary"
-                  class="flex flex-col items-center justify-center gap-2 p-4 rounded-xl bg-surface-variant hover:bg-surface-bright active:scale-95 text-on-surface transition-all duration-200 ease-out select-none"
+                  @click="saveToLibrary"
+                  class="col-span-2 flex flex-row items-center justify-center gap-2 p-4 rounded-xl bg-surface-variant hover:bg-surface-bright active:scale-95 text-on-surface transition-all duration-200 ease-out select-none"
                   :title="store.sourceCharacterId ? 'Save a Local Copy' : 'Save to Browser Library'"
                 >
                   <span class="material-symbols-outlined text-2xl" aria-hidden="true">{{ store.sourceCharacterId ? 'content_copy' : 'save' }}</span>
-                  <span class="text-xs font-label-md text-center">{{ store.sourceCharacterId ? 'Save Local Copy' : 'Save to Library' }}</span>
-                </button>
-
-                <button
-                  @click="shareCharacter"
-                  :disabled="!store.isSupabaseReady"
-                  class="flex flex-col items-center justify-center gap-2 p-4 rounded-xl bg-surface-variant hover:bg-surface-bright active:scale-95 text-on-surface transition-all duration-200 ease-out disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100 select-none"
-                  title="Share Online"
-                >
-                  <span class="material-symbols-outlined text-2xl" aria-hidden="true">share</span>
-                  <span class="text-xs font-label-md text-center">Share Online</span>
-                </button>
-
-                <button
-                  @click="exportCharacter"
-                  class="flex flex-col items-center justify-center gap-2 p-4 rounded-xl bg-surface-variant hover:bg-surface-bright active:scale-95 text-on-surface transition-all duration-200 ease-out select-none"
-                  title="Export JSON"
-                >
-                  <span class="material-symbols-outlined text-2xl" aria-hidden="true">download</span>
-                  <span class="text-xs font-label-md text-center">Export JSON</span>
-                </button>
-
-                <button
-                  @click="handlePrint"
-                  class="flex flex-col items-center justify-center gap-2 p-4 rounded-xl bg-tertiary text-on-tertiary hover:bg-tertiary-fixed active:scale-95 transition-all duration-200 ease-out select-none"
-                  title="Print Sheet"
-                >
-                  <span class="material-symbols-outlined text-2xl" aria-hidden="true">print</span>
-                  <span class="text-xs font-label-md text-center">Print Sheet</span>
+                  <span class="text-xs font-label-md">{{ store.sourceCharacterId ? 'Save Local Copy' : 'Save to Library' }}</span>
                 </button>
 
                 <button
@@ -296,21 +291,17 @@ watch(
 
                 <button
                   ref="firstItemRef"
-                  @click="openImport"
-                  class="col-span-2 flex flex-row items-center justify-center gap-2 p-4 rounded-xl bg-surface-variant hover:bg-surface-bright active:scale-95 text-on-surface transition-all duration-200 ease-out select-none"
-                  title="Import spells and feats from 5e.tools JSON"
+                  data-testid="more-import-export"
+                  @click="openTransfer"
+                  class="col-span-2 flex flex-row items-center gap-2 p-4 rounded-xl bg-surface-variant hover:bg-surface-bright active:scale-95 text-on-surface transition-all duration-200 ease-out select-none"
+                  title="Import and export character data"
+                  aria-haspopup="menu"
+                  :aria-expanded="transferOpen"
+                  aria-controls="more-transfer-panel"
                 >
-                  <span class="material-symbols-outlined text-2xl" aria-hidden="true">file_upload</span>
-                  <span class="text-xs font-label-md">Import Spells, Feats &amp; Subclasses</span>
-                </button>
-
-                <button
-                  @click="openCharacterImport"
-                  class="col-span-2 flex flex-row items-center justify-center gap-2 p-4 rounded-xl bg-surface-variant hover:bg-surface-bright active:scale-95 text-on-surface transition-all duration-200 ease-out select-none"
-                  title="Import Character"
-                >
-                  <span class="material-symbols-outlined text-2xl" aria-hidden="true">person_add</span>
-                  <span class="text-xs font-label-md">Import Character</span>
+                  <span class="material-symbols-outlined text-2xl" aria-hidden="true">import_export</span>
+                  <span class="text-xs font-label-md flex-1 text-left">Import &amp; Export</span>
+                  <span class="material-symbols-outlined text-xl text-on-surface-variant" aria-hidden="true">chevron_right</span>
                 </button>
 
                 <button
@@ -346,6 +337,81 @@ watch(
               <div class="mt-4">
                 <AuthButton />
               </div>
+
+              <!-- Share Online: second last option, directly above Print Sheet -->
+              <button
+                v-if="store.currentCharacterData"
+                data-testid="more-share"
+                @click="shareCharacter"
+                :disabled="!store.isSupabaseReady"
+                class="w-full mt-4 flex items-center justify-center gap-2 rounded-xl bg-surface-variant p-4 text-on-surface hover:bg-surface-bright active:scale-95 transition-all duration-200 ease-out select-none disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100"
+                title="Share Online"
+              >
+                <span class="material-symbols-outlined text-2xl" aria-hidden="true">share</span>
+                <span class="text-sm font-label-md">Share Online</span>
+              </button>
+
+              <!-- Print Sheet: always the last main-menu option -->
+              <button
+                v-if="store.currentCharacterData"
+                data-testid="more-print"
+                @click="handlePrint"
+                class="w-full mt-4 flex items-center justify-center gap-2 rounded-xl bg-tertiary p-4 text-on-tertiary hover:bg-tertiary-fixed active:scale-95 transition-all duration-200 ease-out select-none"
+                title="Print Sheet"
+              >
+                <span class="material-symbols-outlined text-2xl" aria-hidden="true">print</span>
+                <span class="text-sm font-label-md">Print Sheet</span>
+              </button>
+              </template>
+
+              <!-- Import & Export submenu -->
+              <template v-else>
+                <div
+                  id="more-transfer-panel"
+                  ref="transferPanelRef"
+                  data-testid="more-transfer-panel"
+                  class="flex flex-col gap-3"
+                  role="group"
+                  aria-label="Import and export"
+                >
+                  <button
+                    data-testid="more-transfer-back"
+                    @click="closeTransfer"
+                    class="flex min-h-[44px] w-full items-center gap-3 rounded-xl bg-surface-variant px-3 py-3 font-label-md text-sm text-on-surface hover:bg-surface-bright active:scale-[0.98] transition-all duration-150 ease-out select-none"
+                  >
+                    <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">arrow_back</span>
+                    Back to More Actions
+                  </button>
+
+                  <button
+                    @click="openCharacterImport"
+                    class="flex min-h-[44px] w-full items-center gap-3 rounded-xl bg-surface-variant px-3 py-3 font-label-md text-sm text-on-surface hover:bg-surface-bright active:scale-[0.98] transition-all duration-150 ease-out select-none"
+                    title="Import Character"
+                  >
+                    <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">person_add</span>
+                    Import Character
+                  </button>
+
+                  <button
+                    @click="openImport"
+                    class="flex min-h-[44px] w-full items-center gap-3 rounded-xl bg-surface-variant px-3 py-3 font-label-md text-sm text-on-surface hover:bg-surface-bright active:scale-[0.98] transition-all duration-150 ease-out select-none"
+                    title="Import spells and feats from 5e.tools JSON"
+                  >
+                    <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">file_upload</span>
+                    Import Spells, Feats &amp; Subclasses
+                  </button>
+
+                  <button
+                    v-if="store.currentCharacterData"
+                    @click="exportCharacter"
+                    class="flex min-h-[44px] w-full items-center gap-3 rounded-xl bg-surface-variant px-3 py-3 font-label-md text-sm text-on-surface hover:bg-surface-bright active:scale-[0.98] transition-all duration-150 ease-out select-none"
+                    title="Export JSON"
+                  >
+                    <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">download</span>
+                    Export JSON
+                  </button>
+                </div>
+              </template>
 
               <button
                 @click="close"

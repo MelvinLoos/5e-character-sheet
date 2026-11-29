@@ -8,6 +8,7 @@ import { useAuthStore } from '../src/stores/authStore'
 import { useGuildStore } from '../src/stores/guildStore'
 import { useFeedbackStore } from '../src/stores/feedbackStore'
 import { useOnboardingTour } from '../src/composables/useOnboardingTour'
+import { createBlankCharacter } from '../src/domain'
 
 vi.mock('vue-router', () => ({
   useRoute: vi.fn(() => ({ query: {}, name: undefined, fullPath: '/' })),
@@ -218,7 +219,7 @@ describe('MoreActionsMenu', () => {
     })
   })
 })
-describe('MoreActionsMenu without a character', () => {
+describe('MoreActionsMenu submenu', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     document.body.innerHTML = ''
@@ -227,15 +228,78 @@ describe('MoreActionsMenu without a character', () => {
     document.body.innerHTML = ''
   })
 
-  it('offers import and new-character but hides save/share/export/print', () => {
+  function clickTestId(id: string): void {
+    const el = document.body.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
+    expect(el).not.toBeNull()
+    el!.click()
+  }
+
+  it('keeps the main menu short and groups transfer actions in a submenu', async () => {
     const store = useCharacterStore()
     store.currentCharacterData = null as never
     mount(MoreActionsMenu, { props: { modelValue: true }, attachTo: document.body })
+
+    expect(document.body.textContent).toContain('Import & Export')
+    expect(document.body.textContent).toContain('+ New Character')
+    expect(document.body.textContent).not.toContain('Import Spells, Feats & Subclasses')
+
+    clickTestId('more-import-export')
+    await flushPromises()
+
+    const panel = document.body.querySelector('[data-testid="more-transfer-panel"]')
+    expect(panel?.textContent).toContain('Import Spells, Feats & Subclasses')
+    expect(panel?.textContent).toContain('Import Character')
+    expect(panel?.textContent).not.toContain('Export JSON')
+    expect(panel?.textContent).not.toContain('Print Sheet')
+    expect(document.body.textContent).not.toContain('Save to Library')
+  })
+
+  it('returns to the main menu from the submenu', async () => {
+    useCharacterStore().currentCharacterData = createBlankCharacter()
+    mount(MoreActionsMenu, { props: { modelValue: true }, attachTo: document.body })
+    clickTestId('more-import-export')
+    await flushPromises()
+    clickTestId('more-transfer-back')
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('Reopen creation guide')
+    expect(document.body.textContent).not.toContain('Import Spells, Feats & Subclasses')
+  })
+
+  it('puts Print Sheet last in the main menu', () => {
+    const store = useCharacterStore()
+    store.currentCharacterData = createBlankCharacter()
+    mount(MoreActionsMenu, { props: { modelValue: true }, attachTo: document.body })
+
+    expect(document.body.querySelector('[data-testid="more-print"]')).not.toBeNull()
     const text = document.body.textContent ?? ''
-    expect(text).toContain('Import Spells, Feats & Subclasses')
-    expect(text).toContain('+ New Character')
-    for (const hidden of ['Save to Library', 'Share Online', 'Export JSON', 'Print Sheet']) {
-      expect(text).not.toContain(hidden)
+    for (const before of ['Import & Export', 'Reopen creation guide', 'Restart Tour']) {
+      expect(text.indexOf('Print Sheet')).toBeGreaterThan(text.indexOf(before))
     }
+  })
+
+  it('puts Share Online immediately above Print Sheet', () => {
+    useCharacterStore().currentCharacterData = createBlankCharacter()
+    mount(MoreActionsMenu, { props: { modelValue: true }, attachTo: document.body })
+
+    const order = Array.from(document.body.querySelectorAll('button')).map(
+      (button) => button.dataset.testid,
+    )
+    expect(order.indexOf('more-share')).toBeGreaterThan(-1)
+    expect(order.indexOf('more-print')).toBe(order.indexOf('more-share') + 1)
+  })
+
+  it('orders transfer actions with Import Character first and Export JSON last', async () => {
+    useCharacterStore().currentCharacterData = createBlankCharacter()
+    mount(MoreActionsMenu, { props: { modelValue: true }, attachTo: document.body })
+
+    clickTestId('more-import-export')
+    await flushPromises()
+
+    const panel = document.body.querySelector('[data-testid="more-transfer-panel"]')
+    const text = panel?.textContent ?? ''
+    expect(text.indexOf('Import Character')).toBeGreaterThan(-1)
+    expect(text.indexOf('Import Character')).toBeLessThan(text.indexOf('Import Spells'))
+    expect(text.indexOf('Import Spells')).toBeLessThan(text.indexOf('Export JSON'))
   })
 })

@@ -88,6 +88,64 @@ describe('subclass step', () => {
   })
 })
 
+describe('species option step', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    useCharacterStore().handleNewCharacter()
+  })
+
+  const pick = async (w: ReturnType<typeof mountWizard>, v: string) => {
+    await w.findAll('input[type="radio"]').find((r) => r.attributes('value') === v)!.trigger('change')
+    await flushPromises()
+  }
+
+  it('adds a dedicated step for species with sub-choices', async () => {
+    const w = mountWizard()
+    await pick(w, 'Elf')
+    await next(w).trigger('click')
+    await flushPromises()
+
+    expect(w.text()).toContain('Choose your Elf option')
+    expect(next(w).attributes('disabled')).toBeDefined()
+
+    await pick(w, 'high-elf')
+    expect(useCharacterStore().currentCharacterData.subChoice).toBe('high-elf')
+    expect(next(w).attributes('disabled')).toBeUndefined()
+  })
+
+  it('skips the extra step for species without sub-choices', async () => {
+    const w = mountWizard()
+    await pick(w, 'Human')
+    await next(w).trigger('click')
+    await flushPromises()
+
+    expect(w.text()).toContain('Choose your class')
+  })
+
+  it('scrolls the newly shown form into view when advancing', async () => {
+    const scroll = vi.fn()
+    const original = Element.prototype.scrollIntoView
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scroll,
+    })
+    try {
+      const w = mountWizard()
+      await pick(w, 'Elf')
+      await next(w).trigger('click')
+      await flushPromises()
+
+      expect(scroll).toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollIntoView', {
+        configurable: true,
+        value: original,
+      })
+    }
+  })
+})
+
 describe('reopening the guide', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -105,6 +163,20 @@ describe('reopening the guide', () => {
     const w = mountWizard()
     expect(next(w).attributes('disabled')).toBeUndefined()
     expect(w.find('input[value="Human"]').element).toHaveProperty('checked', true)
+  })
+
+  it('prefills a species option and inserts its step', async () => {
+    const s = useCharacterStore()
+    s.applySpeciesChange('Elf')
+    s.applySubChoice('high-elf')
+    s.openCreationGuide()
+    const w = mountWizard()
+
+    await next(w).trigger('click')
+    await flushPromises()
+
+    expect(w.text()).toContain('Choose your Elf option')
+    expect(w.find('input[value="high-elf"]').element).toHaveProperty('checked', true)
   })
 
   it('cancel restores the character untouched', async () => {
