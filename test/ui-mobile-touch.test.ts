@@ -88,16 +88,14 @@ describe('touch targets and names', () => {
     expect(pips[1]!.attributes('aria-pressed')).toBe('false')
   })
 
-  it('gives every skill and saving-throw toggle an accessible name', () => {
+  it('gives every skill toggle an accessible name and keeps saving throws read-only', () => {
     const store = useCharacterStore()
     store.currentCharacterData = createBlankCharacter()
     const skills = mount(SkillsList)
     expect(skills.find('input[aria-label="Acrobatics proficiency"]').exists()).toBe(true)
     const saves = mount(SavingThrows)
-    const named = saves.findAll('input[type="checkbox"]').filter((i) =>
-      /saving throw proficiency$/.test(i.attributes('aria-label') ?? ''),
-    )
-    expect(named).toHaveLength(6)
+    expect(saves.findAll('input[type="checkbox"]')).toHaveLength(0)
+    expect(saves.findAll('[data-testid="save-proficiency"]')).toHaveLength(6)
   })
 
   it('keeps no text below 12px outside the print sheet', () => {

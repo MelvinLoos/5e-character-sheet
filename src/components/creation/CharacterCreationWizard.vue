@@ -32,7 +32,15 @@ import { useCelebration } from '@/composables/useCelebration'
 import OptionVisual from '@/components/creation/OptionVisual.vue'
 import { useSelectionChange } from '@/composables/useSelectionChange'
 
-type StepId = 'species' | 'class' | 'subclass' | 'background' | 'abilities' | 'skills' | 'ready'
+type StepId =
+  | 'species'
+  | 'subchoice'
+  | 'class'
+  | 'subclass'
+  | 'background'
+  | 'abilities'
+  | 'skills'
+  | 'ready'
 
 const store = useCharacterStore()
 const progression = useProgressionStore()
@@ -55,9 +63,16 @@ const subclassChoice = computed(() =>
 )
 
 const hasSkillStep = computed(() => !!classSkillOptions.value)
+const subChoices = computed(() => {
+  const s = char.value.species
+  return picked.value.species && s ? (DND_RULES.SPECIES[s]?.subChoices ?? []) : []
+})
 const steps = computed<{ id: StepId; label: string }[]>(() =>
   [
     { id: 'species' as const, label: 'Species' },
+    ...(picked.value.species && subChoices.value.length
+      ? [{ id: 'subchoice' as const, label: `${char.value.species} option` }]
+      : []),
     { id: 'class' as const, label: 'Class' },
     ...(subclassChoice.value ? [{ id: 'subclass' as const, label: subclassChoice.value.label }] : []),
     { id: 'background' as const, label: 'Background' },
@@ -92,6 +107,17 @@ const options = computed<Option[]>(() => {
       detail: d.description ?? '',
     }))
   }
+  if (step.value.id === 'subchoice') {
+    return subChoices.value.map((o) => ({
+      id: o.id,
+      name: o.label,
+      summary: o.traits
+        .filter((t) => t.key)
+        .map((t) => t.title)
+        .join(', '),
+      detail: o.description ?? '',
+    }))
+  }
   if (step.value.id === 'class') {
     return Object.entries(DND_RULES.CLASSES).map(([name, d]) => ({
       id: name,
@@ -121,6 +147,7 @@ const options = computed<Option[]>(() => {
 
 const selectedName = computed(() => {
   const id = step.value.id
+  if (id === 'subchoice') return char.value.subChoice ?? null
   if (id === 'subclass') return char.value.featureChoices?.[subclassChoice.value?.id ?? '']?.[0] ?? null
   if (id !== 'species' && id !== 'class' && id !== 'background') return null
   const key = id === 'species' ? 'species' : id === 'class' ? 'class' : 'background'
@@ -135,6 +162,9 @@ interface Fact {
 const selectedFacts = computed<Fact[]>(() => {
   const name = selectedName.value
   if (!name) return []
+  if (step.value.id === 'subchoice') {
+    return subChoices.value.find((o) => o.id === name)?.traits ?? []
+  }
   if (step.value.id === 'subclass') {
     return subclassChoice.value?.options?.find((o) => o.id === name)?.traits ?? []
   }
@@ -151,11 +181,11 @@ const selectedFacts = computed<Fact[]>(() => {
   return f ? [f] : []
 })
 
-const subChoices = computed(() => {
-  const s = char.value.species
-  return step.value.id === 'species' && picked.value.species && s
-    ? (DND_RULES.SPECIES[s]?.subChoices ?? [])
-    : []
+/** Decorative emblem category for the current option step. */
+const optionCategory = computed<'species' | 'class' | 'background'>(() => {
+  if (step.value.id === 'species' || step.value.id === 'subchoice') return 'species'
+  if (step.value.id === 'background') return 'background'
+  return 'class'
 })
 
 async function choose(name: string): Promise<void> {
@@ -169,6 +199,8 @@ async function choose(name: string): Promise<void> {
     if (!(await confirmSelectionChange('class', name))) return
     store.applyClassChange(name)
     picked.value.class = true
+  } else if (id === 'subchoice') {
+    store.applySubChoice(name)
   } else if (id === 'subclass') {
     if (subclassChoice.value) store.applyFeatureChoice(subclassChoice.value.id, [name])
   } else if (id === 'background') {
@@ -208,7 +240,9 @@ const pointsLeft = computed(() => progression.pointBuyPointsRemaining)
 const stepErrors = computed<string[]>(() => {
   switch (step.value.id) {
     case 'species':
-      return picked.value.species ? validateSubChoice(char.value.species, char.value.subChoice) : ['Choose a species.']
+      return picked.value.species ? [] : ['Choose a species.']
+    case 'subchoice':
+      return validateSubChoice(char.value.species, char.value.subChoice)
     case 'class':
       return picked.value.class ? [] : ['Choose a class.']
     case 'subclass':
@@ -228,7 +262,7 @@ const stepErrors = computed<string[]>(() => {
 })
 const canAdvance = computed(() => stepErrors.value.length === 0)
 const blockedHint = computed(() => {
-  if (step.value.id === 'species' && picked.value.species && subChoices.value.length) {
+  if (step.value.id === 'subchoice' && !char.value.subChoice) {
     return `Choose one option for ${char.value.species} to continue.`
   }
   return stepErrors.value[0] ?? ''
@@ -239,6 +273,13 @@ async function go(delta: number): Promise<void> {
   index.value = Math.min(steps.value.length - 1, Math.max(0, index.value + delta))
   await nextTick()
   heading.value?.focus()
+  const reduceMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  heading.value?.scrollIntoView?.({
+    behavior: reduceMotion ? 'auto' : 'smooth',
+    block: 'start',
+  })
 }
 
 // ---- Ready ---------------------------------------------------------------
@@ -294,9 +335,10 @@ function featBonusFor(k: string): number {
           <h2
             ref="heading"
             tabindex="-1"
-            class="font-headline-lg text-headline-lg text-tertiary focus:outline-none"
+            class="scroll-mt-24 font-headline-lg text-headline-lg text-tertiary focus:outline-none"
           >
             <template v-if="step.id === 'species'">Choose your species</template>
+            <template v-else-if="step.id === 'subchoice'">Choose your {{ step.label }}</template>
             <template v-else-if="step.id === 'class'">Choose your class</template>
             <template v-else-if="step.id === 'subclass'">Choose your {{ step.label }}</template>
             <template v-else-if="step.id === 'background'">Choose your background</template>
@@ -344,14 +386,24 @@ function featBonusFor(k: string): number {
     </header>
 
     <!-- Species / class / background: preview every option, then choose -->
-    <div v-if="['species', 'class', 'subclass', 'background'].includes(step.id)" class="flex flex-col gap-6">
+    <div
+      v-if="['species', 'subchoice', 'class', 'subclass', 'background'].includes(step.id)"
+      class="flex flex-col gap-6"
+    >
       <p class="font-body-md text-body-md text-on-surface-variant">
         <template v-if="step.id === 'species'">Your species sets your speed and innate traits.</template>
+        <template v-else-if="step.id === 'subchoice'">
+          Your {{ char.species }} option grants additional traits and abilities.
+        </template>
         <template v-else-if="step.id === 'class'">Your class sets your hit points, saving throws and core features.</template>
         <template v-else-if="step.id === 'subclass'">Characters start at level 3, so your {{ char.class }} specialisation is chosen now.</template>
         <template v-else>Your background grants skills, a feat and your ability score bonuses.</template>
       </p>
-      <div role="radiogroup" :aria-label="step.label" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div
+        role="radiogroup"
+        :aria-label="step.id === 'subchoice' ? `Choose your ${step.label}` : step.label"
+        class="grid grid-cols-1 gap-3 sm:grid-cols-2"
+      >
         <label
           v-for="o in options"
           :key="o.id"
@@ -367,7 +419,7 @@ function featBonusFor(k: string): number {
           />
           <OptionVisual
             :name="o.name"
-            :category="step.id === 'species' || step.id === 'background' ? step.id : 'class'"
+            :category="optionCategory"
             :selected="selectedName === o.id"
             instance="card"
             class="mb-1 sm:!aspect-auto sm:!h-36"
@@ -398,27 +450,6 @@ function featBonusFor(k: string): number {
             <dd class="font-body-sm text-body-sm text-on-surface-variant">{{ f.desc }}</dd>
           </div>
         </dl>
-        <fieldset v-if="subChoices.length" class="flex flex-col gap-2">
-          <legend class="font-label-md text-label-md text-on-surface mb-1">
-            Choose one option for {{ char.species }}
-          </legend>
-          <label
-            v-for="sc in subChoices"
-            :key="sc.id"
-            :class="[radioCard, cardState(char.subChoice === sc.id)]"
-          >
-            <input
-              type="radio"
-              class="sr-only"
-              name="wizard-subchoice"
-              :value="sc.id"
-              :checked="char.subChoice === sc.id"
-              @change="store.applySubChoice(sc.id)"
-            />
-            <span class="font-label-md text-label-md text-on-surface">{{ sc.label }}</span>
-            <span v-if="sc.description" class="font-body-sm text-body-sm text-on-surface-variant">{{ sc.description }}</span>
-          </label>
-        </fieldset>
       </div>
     </div>
 

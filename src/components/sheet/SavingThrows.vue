@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ProficiencyToggle from '@/components/ui/ProficiencyToggle.vue'
 import { useCharacterStore } from '@/stores/character'
 import { useProgressionStore } from '@/stores/progression'
 import * as DND_RULES from '@/data/rules'
@@ -18,19 +17,6 @@ function getSaveMod(key: string) {
   const baseMod = progression.abilityMods[key] ?? 0
   const profBonus = isProficient(key) ? progression.profBonus : 0
   return baseMod + profBonus
-}
-
-function toggleProficiency(key: string) {
-  if (!store.isEditing) return
-
-  const saves = store.currentCharacterData.proficiencies.savingThrows
-  const index = saves.indexOf(key)
-
-  if (index === -1) {
-    saves.push(key)
-  } else {
-    saves.splice(index, 1)
-  }
 }
 </script>
 
@@ -69,21 +55,35 @@ function toggleProficiency(key: string) {
           <div>
             <h3 class="font-label-md text-label-md text-on-background leading-normal">
               {{ name }}
+              <span
+                v-if="isProficient(key)"
+                class="ml-1 text-label-sm uppercase tracking-wider text-tertiary"
+              >
+                (Granted)
+              </span>
             </h3>
             <span class="text-label-sm uppercase tracking-wider text-on-surface-variant">{{
               key.toUpperCase()
             }}</span>
           </div>
         </component>
-        <div class="flex items-center gap-3">
-          <ProficiencyToggle
-            :model-value="isProficient(key)"
-            :label="`${name} saving throw proficiency`"
-            title="Proficiency"
-            :disabled="!store.isEditing"
-            @update:model-value="toggleProficiency(key)"
-          />
-        </div>
+        <span
+          v-if="isProficient(key)"
+          data-testid="save-proficiency"
+          class="flex h-11 w-11 shrink-0 items-center justify-center text-tertiary"
+          :title="`${name} saving throw proficiency — granted by your class or features`"
+        >
+          <span class="material-symbols-outlined text-xl" aria-hidden="true">check_circle</span>
+          <span class="sr-only">{{ name }} saving throw proficiency</span>
+        </span>
+        <span
+          v-else
+          data-testid="save-proficiency"
+          class="flex h-11 w-11 shrink-0 items-center justify-center text-on-surface-variant/40"
+          aria-hidden="true"
+        >
+          <span class="material-symbols-outlined text-xl">circle</span>
+        </span>
       </div>
     </div>
   </section>

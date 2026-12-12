@@ -6,6 +6,8 @@ import ControlPanel from '../src/components/ControlPanel.vue'
 import { useCharacterStore } from '../src/stores/character'
 import { useFeedbackStore } from '../src/stores/feedbackStore'
 import { useOnboardingTour } from '../src/composables/useOnboardingTour'
+import { useAuthStore } from '../src/stores/authStore'
+import { useGuildStore } from '../src/stores/guildStore'
 
 vi.mock('../src/infra/supabaseClient', () => ({
   createSupabaseClient: vi.fn(() => ({
@@ -67,6 +69,23 @@ global.fetch = vi.fn(() =>
     json: () => Promise.resolve([]),
   }),
 ) as unknown as typeof fetch
+
+function clickTestId(id: string): void {
+  const el = document.body.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
+  expect(el).not.toBeNull()
+  el!.click()
+}
+
+async function openTransferSubmenu(): Promise<void> {
+  clickTestId('more-import-export')
+  await nextTick()
+}
+
+function menuItemTexts(): string[] {
+  return Array.from(document.body.querySelectorAll('[role="menuitem"]')).map(
+    (el) => el.textContent?.trim() ?? '',
+  )
+}
 
 describe('ControlPanel feedback entry point', () => {
   beforeEach(() => {
@@ -147,7 +166,7 @@ describe('ControlPanel feedback entry point', () => {
 
     expect(bodyText()).not.toContain('Give Feedback')
     // The rest of the popover still renders.
-    expect(bodyText()).toContain('Import Spells, Feats & Subclasses')
+    expect(bodyText()).toContain('Import & Export')
   })
 
   it('hides the Give Feedback menu item while availability is unknown', async () => {
@@ -179,6 +198,65 @@ describe('ControlPanel feedback entry point', () => {
     useOnboardingTour().skip()
     wrapper.unmount()
   })
+
+  it('groups export and import actions in a submenu', async () => {
+    mountWithCharacter()
+    await openMorePopover()
+
+    expect(bodyText()).toContain('Import & Export')
+    expect(bodyText()).not.toContain('Import Spells, Feats & Subclasses')
+
+    await openTransferSubmenu()
+
+    expect(bodyText()).toContain('Export JSON')
+    expect(bodyText()).toContain('Import Spells, Feats & Subclasses')
+    expect(bodyText()).toContain('Import Character')
+    expect(bodyText()).not.toContain('Reopen creation guide')
+
+    const text = bodyText()
+    expect(text.indexOf('Import Character')).toBeLessThan(text.indexOf('Import Spells'))
+    expect(text.indexOf('Import Spells')).toBeLessThan(text.indexOf('Export JSON'))
+  })
+
+  it('renders Print Sheet as the last menu item', async () => {
+    mountWithCharacter()
+    await openMorePopover()
+
+    const items = Array.from(document.body.querySelectorAll('[role="menuitem"]'))
+    expect(items.length).toBeGreaterThan(0)
+    expect(items[items.length - 1]?.textContent).toContain('Print Sheet')
+  })
+
+  it('renders Share Online immediately above Print Sheet', async () => {
+    mountWithCharacter()
+    await openMorePopover()
+
+    const texts = menuItemTexts()
+    const share = texts.findIndex((text) => text.includes('Share Online'))
+    const print = texts.findIndex((text) => text.includes('Print Sheet'))
+    expect(share).toBeGreaterThan(-1)
+    expect(print).toBe(share + 1)
+  })
+
+  it('renders progression mode directly under Manage Server Homebrew', async () => {
+    useAuthStore().status = 'authenticated'
+    useGuildStore().$patch({
+      guilds: [
+        { id: 'guild-admin', name: 'Admin Guild', icon: null, owner: false, permissions: '8', features: [] },
+      ],
+      activeGuildId: 'guild-admin',
+      isLoading: false,
+    })
+
+    mountWithCharacter()
+    await openMorePopover()
+
+    const texts = menuItemTexts()
+    const admin = texts.findIndex((text) => text.includes('Manage Server Homebrew'))
+    const progression = texts.findIndex((text) => text.includes('Use character levels'))
+    expect(admin).toBeGreaterThan(-1)
+    expect(progression).toBe(admin + 1)
+  })
 })
 
 describe('ControlPanel without a character', () => {
@@ -203,9 +281,15 @@ describe('ControlPanel without a character', () => {
     await nextTick()
 
     const text = document.body.textContent ?? ''
-    expect(text).toContain('Import Spells, Feats & Subclasses')
-    expect(text).toContain('Import Character')
-    expect(text).not.toContain('Export JSON')
-    expect(text).not.toContain('Print Sheet')
+    expect(text).toContain('Import & Export')
+    expect(text).not.toContain('Import Spells, Feats & Subclasses')
+
+    await openTransferSubmenu()
+
+    const transferText = document.body.textContent ?? ''
+    expect(transferText).toContain('Import Spells, Feats & Subclasses')
+    expect(transferText).toContain('Import Character')
+    expect(transferText).not.toContain('Export JSON')
+    expect(transferText).not.toContain('Print Sheet')
   })
 })

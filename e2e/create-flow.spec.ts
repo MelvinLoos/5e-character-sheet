@@ -38,6 +38,25 @@ test('guided create flow builds a legal character and finishes on the sheet', as
   await expect(page.getByText('Downed', { exact: false })).toHaveCount(0)
 })
 
+test('species with sub-choices gets a dedicated option step', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Create Character' }).click()
+
+  const wizard = page.getByTestId('creation-wizard')
+  const next = wizard.getByRole('navigation', { name: 'Wizard steps (bottom)' }).getByRole('button', { name: 'Next' })
+
+  await wizard.locator('label').filter({ has: page.getByRole('radio', { name: /^Elf/ }) }).click()
+  await next.click()
+
+  const heading = wizard.getByRole('heading', { name: 'Choose your Elf option' })
+  await expect(heading).toBeVisible()
+  await expect(heading).toBeInViewport()
+  await expect(next).toBeDisabled()
+
+  await wizard.locator('label').filter({ has: page.getByRole('radio', { name: /^High Elf/ }) }).click()
+  await expect(next).toBeEnabled()
+})
+
 test('reopening the guide lets a player change the background and finish', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Create Character' }).click()

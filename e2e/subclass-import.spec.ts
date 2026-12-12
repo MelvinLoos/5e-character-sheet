@@ -72,8 +72,9 @@ test.describe('Subclass import', () => {
   test('importing while a character is open keeps the sheet usable', async ({ page }) => {
     await openSheet(page)
 
-    // Open Import from the sidebar's More menu.
+    // Open Import from the sidebar's More > Import & Export submenu.
     await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Import & Export' }).click()
     await page.getByRole('menuitem', { name: /Import Spells, Feats & Subclasses/ }).click()
 
     await page.locator('#import-category').selectOption('subclasses')

@@ -63,13 +63,32 @@ const { confirm } = useConfirm()
 const showMorePopover = ref(false)
 const moreButtonRef = ref<HTMLElement | null>(null)
 const popoverRef = ref<HTMLElement | null>(null)
+const moreView = ref<'main' | 'transfer'>('main')
+const transferOpen = computed(() => moreView.value === 'transfer')
+const transferTriggerRef = ref<HTMLButtonElement | null>(null)
+const transferPanelRef = ref<HTMLDivElement | null>(null)
 
 function toggleMorePopover() {
   showMorePopover.value = !showMorePopover.value
+  if (showMorePopover.value) moreView.value = 'main'
 }
 
 function closeMorePopover() {
   showMorePopover.value = false
+}
+
+function openTransfer() {
+  moreView.value = 'transfer'
+  void nextTick().then(() => {
+    transferPanelRef.value?.querySelector('button')?.focus()
+  })
+}
+
+function closeTransfer() {
+  moreView.value = 'main'
+  void nextTick().then(() => {
+    transferTriggerRef.value?.focus()
+  })
 }
 
 function handleMoreAction(action: () => void) {
@@ -112,11 +131,15 @@ function restartTour() {
 }
 
 function handleClickOutside(event: MouseEvent) {
+  // Use the dispatch-time path: switching the popover view can detach the
+  // clicked element, so `contains(event.target)` would wrongly report an
+  // outside click and close the menu.
+  const path = event.composedPath()
   if (
     popoverRef.value &&
-    !popoverRef.value.contains(event.target as Node) &&
+    !path.includes(popoverRef.value) &&
     moreButtonRef.value &&
-    !moreButtonRef.value.contains(event.target as Node)
+    !path.includes(moreButtonRef.value)
   ) {
     closeMorePopover()
   }
@@ -124,6 +147,10 @@ function handleClickOutside(event: MouseEvent) {
 
 function handlePopoverKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
+    if (moreView.value === 'transfer') {
+      closeTransfer()
+      return
+    }
     closeMorePopover()
     moreButtonRef.value?.focus()
   }
@@ -304,9 +331,10 @@ function confirmShare() {
             class="absolute left-full bottom-0 ml-2 w-52 bg-surface-container rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.25)] border border-outline-variant z-[60] overflow-hidden"
             @keydown="handlePopoverKeydown"
             role="menu"
-            aria-label="More actions"
+            :aria-label="moreView === 'main' ? 'More actions' : 'Import and export'"
           >
             <div class="p-2 flex flex-col gap-1">
+              <template v-if="moreView === 'main'">
               <!-- Guild Selector (Discord integration) -->
               <GuildSelector />
 
@@ -327,6 +355,18 @@ function confirmShare() {
                 </button>
               </div>
 
+              <template v-if="store.currentCharacterData">
+              <button
+                @click="toggleProgressionMode"
+                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
+                title="Progression mode"
+                role="menuitem"
+              >
+                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">trending_up</span>
+                {{ usesLevels(store.currentCharacterData) ? 'Use Renown Tiers' : 'Use character levels' }}
+              </button>
+              </template>
+
               <button
                 v-if="feedbackStore.isFeedbackAvailable"
                 @click="emit('showFeedback'); closeMorePopover()"
@@ -336,26 +376,6 @@ function confirmShare() {
               >
                 <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">feedback</span>
                 Give Feedback
-              </button>
-
-              <button
-                @click="emit('showImport'); closeMorePopover()"
-                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
-                title="Import spells and feats from 5e.tools JSON"
-                role="menuitem"
-              >
-                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">file_upload</span>
-                Import Spells, Feats &amp; Subclasses
-              </button>
-
-              <button
-                @click="emit('showCharacterImport'); closeMorePopover()"
-                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
-                title="Import Character"
-                role="menuitem"
-              >
-                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">person_add</span>
-                Import Character
               </button>
 
               <template v-if="store.currentCharacterData">
@@ -371,39 +391,25 @@ function confirmShare() {
                 {{ store.sourceCharacterId ? 'Save Local Copy' : 'Save to Library' }}
               </button>
 
-              <button
-                @click="handleMoreAction(confirmShare)"
-                :disabled="!store.isSupabaseReady"
-                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out disabled:opacity-50 disabled:cursor-not-allowed select-none w-full text-left"
-                title="Share Online"
-                role="menuitem"
-              >
-                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">share</span>
-                Share Online
-              </button>
+              </template>
 
               <button
-                @click="handleMoreAction(() => store.exportCharacter())"
+                ref="transferTriggerRef"
+                data-testid="more-import-export"
+                @click="openTransfer"
                 class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
-                title="Export JSON"
+                title="Import and export character data"
                 role="menuitem"
+                aria-haspopup="menu"
+                :aria-expanded="transferOpen"
+                aria-controls="more-transfer-panel"
               >
-                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">download</span>
-                Export JSON
+                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">import_export</span>
+                <span class="flex-1">Import &amp; Export</span>
+                <span class="material-symbols-outlined text-[1.125rem] text-on-surface-variant" aria-hidden="true">chevron_right</span>
               </button>
 
-              <div class="h-px bg-outline-variant/30 my-1"></div>
-
-              <button
-                @click="handleMoreAction(printSheet)"
-                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-tertiary font-label-md text-sm hover:bg-tertiary/10 active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
-                title="Print Sheet"
-                role="menuitem"
-              >
-                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">print</span>
-                Print Sheet
-              </button>
-
+              <template v-if="store.currentCharacterData">
               <button
                 @click="reopenGuide"
                 class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
@@ -424,15 +430,83 @@ function confirmShare() {
                 Restart Tour
               </button>
 
+              <div class="h-px bg-outline-variant/30 my-1"></div>
+
               <button
-                @click="toggleProgressionMode"
-                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
-                title="Progression mode"
+                data-testid="more-share"
+                @click="handleMoreAction(confirmShare)"
+                :disabled="!store.isSupabaseReady"
+                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out disabled:opacity-50 disabled:cursor-not-allowed select-none w-full text-left"
+                title="Share Online"
                 role="menuitem"
               >
-                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">trending_up</span>
-                {{ usesLevels(store.currentCharacterData) ? 'Use Renown Tiers' : 'Use character levels' }}
+                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">share</span>
+                Share Online
               </button>
+
+              <button
+                data-testid="more-print"
+                @click="handleMoreAction(printSheet)"
+                class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-tertiary font-label-md text-sm hover:bg-tertiary/10 active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
+                title="Print Sheet"
+                role="menuitem"
+              >
+                <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">print</span>
+                Print Sheet
+              </button>
+              </template>
+              </template>
+
+              <template v-else>
+                <div
+                  id="more-transfer-panel"
+                  ref="transferPanelRef"
+                  data-testid="more-transfer-panel"
+                  class="flex flex-col gap-1"
+                  role="group"
+                  aria-label="Import and export"
+                >
+                  <button
+                    data-testid="more-transfer-back"
+                    @click="closeTransfer"
+                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
+                    role="menuitem"
+                  >
+                    <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">arrow_back</span>
+                    Back to More Actions
+                  </button>
+
+                  <button
+                    @click="emit('showCharacterImport'); closeMorePopover()"
+                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
+                    title="Import Character"
+                    role="menuitem"
+                  >
+                    <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">person_add</span>
+                    Import Character
+                  </button>
+
+                  <button
+                    @click="emit('showImport'); closeMorePopover()"
+                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
+                    title="Import spells and feats from 5e.tools JSON"
+                    role="menuitem"
+                  >
+                    <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">file_upload</span>
+                    Import Spells, Feats &amp; Subclasses
+                  </button>
+
+                  <button
+                    v-if="store.currentCharacterData"
+                    @click="handleMoreAction(() => store.exportCharacter())"
+                    class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface font-label-md text-sm hover:bg-surface-variant active:scale-[0.98] transition-all duration-150 ease-out select-none w-full text-left"
+                    title="Export JSON"
+                    role="menuitem"
+                  >
+                    <span class="material-symbols-outlined text-[1.125rem]" aria-hidden="true">download</span>
+                    Export JSON
+                  </button>
+                </div>
               </template>
             </div>
           </div>
